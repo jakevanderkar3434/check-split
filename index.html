@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Guest Check</title>
-<meta name="description" content="Tap what you had, see what you owe.">
+<meta name="description" content="Pick what you had and pay Jake.">
 <meta property="og:title" content="Guest Check">
-<meta property="og:description" content="Tap what you had, see what you owe.">
+<meta property="og:description" content="Pick what you had and pay Jake.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='2' fill='%23ffffff'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h8' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,9 +22,10 @@ const CONFIG = {
   api: "https://script.google.com/macros/s/AKfycbwTcuONPs95PEzNfZrhz9CszK4vcV7Nst0_iUkxScUGc4_2aJoZKnSy_Sqds-purooP/exec",
   // The check people see at the plain site address. Set to null to show the "new check" form instead.
   // Site address + #new always opens the form. Site address + #host adds your "Mark paid" buttons.
+  // c is how many people split tax and tip evenly.
   // Items: [name, quantity, line total in cents]. Tax, tip and other are in cents too.
   current: {
-    i: "ctiki1226", t: "Tiki Night", d: "Dec 26", p: "Jake", h: "jake_vanderkar", n: [],
+    i: "ctiki1226", t: "Tiki Night", d: "Dec 26", p: "Jake", h: "jake_vanderkar", c: 11, n: [],
     l: [
       ["Somethin' Tequila", 4, 7200], ["Mai Tai", 3, 5400], ["Lime-In-Dee", 3, 5400], ["Dying Bastard", 4, 7200],
       ["Truffle Fries", 3, 2100], ["Lumpia", 3, 2400], ["Rum Runner", 1, 1800], ["Zombie", 1, 1800],
@@ -100,7 +101,7 @@ label input,label textarea{margin-top:4px;font-weight:500}
 .me h2{margin:0;overflow-wrap:anywhere}
 .stack{display:grid;gap:14px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:end}
 .edit{display:grid;grid-template-columns:52px 1fr 88px 44px;gap:6px;margin-bottom:8px}
 .edit button{border:0;background:none;font-size:22px;color:var(--red)}
 .edit.hdr{margin-bottom:4px;font-size:14px;font-weight:600;color:var(--soft)}
@@ -159,7 +160,9 @@ function decode(h) {
       tax: int(o.x), tip: int(o.g), other: int(o.o)
     };
     c.sub = items.reduce((a, i) => a + i.cents, 0);
-    c.total = c.sub + c.tax + c.tip + c.other;
+    c.fees = c.tax + c.tip + c.other;
+    c.total = c.sub + c.fees;
+    c.heads = Math.max(1, int(o.c) || c.names.length);
     return c.sub > 0 ? c : null;
   } catch { return null; }
 }
@@ -176,11 +179,13 @@ function friendView(check) {
   const isHost = store.get("hosted", []).includes(check.id);
   const mine = store.get(sk, { name: "", picks: {} });
   let me = mine.name, picks = mine.picks, claims = {}, adding = false;
-  let status = live ? "Loading picks" : "", dirty = live && !!mine.dirty, saving = false, rev = 0, paid = store.get("paid:" + check.id, []);
+  let status = live ? "Loading" : "", dirty = live && !!mine.dirty, saving = false, rev = 0, paid = store.get("paid:" + check.id, []);
 
   const units = p => p[0] / p[1];
   const subOf = ps => check.items.reduce((a, it, i) => a + (ps[i] ? it.cents / it.qty * units(ps[i]) : 0), 0);
-  const owes = ps => Math.round(subOf(ps) * check.total / check.sub);
+  const share = Math.round(check.fees / check.heads);
+  // Everyone who had something pays an even share of tax and tip.
+  const owes = ps => subOf(ps) > 0 ? Math.round(subOf(ps)) + share : 0;
   const isPayer = n => key(n) === key(check.payer);
   const everyone = () => {
     const all = {};
@@ -210,7 +215,7 @@ function friendView(check) {
       d.claims.forEach(c => claims[key(c.name)] = { name: String(c.name), picks: clean(c.picks) });
       if (me && !dirty && claims[key(me)]) picks = claims[key(me)].picks;
       if (!dirty) status = "";
-    } catch { status = "Can't reach the shared tally. Retrying."; }
+    } catch { status = "Can't load everyone's picks, trying again"; }
     draw();
   }
   const keep = () => store.set(sk, { name: me, picks, dirty });
@@ -230,7 +235,7 @@ function friendView(check) {
     if (ok) {
       claims[key(me)] = { name: me, picks: JSON.parse(sent) };
       if (sent === JSON.stringify(picks)) dirty = false;
-    } else status = "Not saved. Retrying, keep this open.";
+    } else status = "Didn't save, trying again";
     keep();
     if (dirty) saveTimer = setTimeout(save, ok ? 0 : 5000);
     draw();
@@ -263,15 +268,15 @@ function friendView(check) {
     const all = everyone(), names = [...check.names];
     Object.values(all).forEach(p => { if (!names.some(n => key(n) === key(p.name))) names.push(p.name); });
     if (!names.some(isPayer)) names.unshift(check.payer);
-    const mySub = subOf(picks), due = owes(picks), k = mySub / check.sub, ready = me && due > 0;
+    const mySub = subOf(picks), due = owes(picks), ready = me && due > 0;
 
-    const gross = check.total / check.sub;
     let leftSub = 0, overSub = 0;
     check.items.forEach((it, i) => {
       const n = it.qty - Object.values(all).reduce((a, x) => a + (x.picks[i] ? units(x.picks[i]) : 0), 0);
       if (n > 0.001) leftSub += n * it.cents / it.qty; else if (n < -0.001) overSub -= n * it.cents / it.qty;
     });
-    const left = Math.round(leftSub * gross), over = Math.round(overSub * gross);
+    const joined = Object.values(all).filter(x => subOf(x.picks) > 0).length;
+    const left = Math.round(leftSub + check.fees * Math.max(0, check.heads - joined) / check.heads), over = Math.round(overSub);
     const fmt = n => String(Math.round(n * 100) / 100);
     const rows = check.items.map((it, i) => {
       const p = picks[i];
@@ -281,7 +286,7 @@ function friendView(check) {
         const got = takers.reduce((a, x) => a + units(x.picks[i]), 0), left = it.qty - got;
         const text = takers.map(x => (key(x.name) === key(me) ? "You" : x.name) + (label(x.picks[i]) ? " (" + label(x.picks[i]) + ")" : "")).join(", ");
         if (takers.length) who = el("span", { class: "who" }, text,
-          left < -0.01 ? el("span", { class: "bad" }, ". Claimed more than once: raise the split") : left > 0.01 ? ". " + fmt(left) + " of " + it.qty + " left" : ". All claimed");
+          left < -0.01 ? el("span", { class: "bad" }, ". Picked too many times. If you shared it, change the split.") : left > 0.01 ? ". " + fmt(left) + " of " + it.qty + " left" : "");
       }
       return el("li", { class: "item" + (p ? " on" : "") },
         el("button", { class: "pick", type: "button", "data-k": "i" + i, "aria-pressed": String(!!p),
@@ -290,7 +295,7 @@ function friendView(check) {
           el("span", { class: "num" }, money(it.cents), it.qty > 1 ? el("span", { class: "soft" }, " (" + money(it.cents / it.qty) + " ea)") : null), who),
         p ? el("div", { class: "tune" },
           it.qty > 1 ? step("How many", p[0], 1, it.qty, "q" + i, v => { picks[i] = [v, p[1]]; changed(); }) : null,
-          step("Split between", p[1], 1, 30, "s" + i, v => { picks[i] = [p[0], v]; changed(); })) : null);
+          step("Split by", p[1], 1, 30, "s" + i, v => { picks[i] = [p[0], v]; changed(); })) : null);
     });
 
     const note = check.title + ": " + listOf(picks);
@@ -299,40 +304,41 @@ function friendView(check) {
 
     let tally = null;
     if (live) {
-      const people = names.map(n => all[key(n)] || { name: n, picks: {} });
-      const open = people.filter(p => !isPayer(p.name) && owes(p.picks) > 0 && !paid.includes(key(p.name)));
-      tally = el("section", {}, el("h2", {}, "Where the table stands"),
+      const people = names.filter(n => !isPayer(n)).map(n => all[key(n)] || { name: n, picks: {} })
+        .filter(p => owes(p.picks) || check.names.some(n => key(n) === key(p.name)));
+      const open = people.filter(p => owes(p.picks) > 0 && !paid.includes(key(p.name)));
+      if (people.length) tally = el("section", {}, el("h2", {}, "Who owes " + check.payer),
         el("table", { class: "rows" }, people.map(p => {
           const amt = owes(p.picks), done = paid.includes(key(p.name));
           return el("tr", {}, el("td", { class: isHost && done ? "paid" : "" }, p.name),
-            el("td", { class: "num" }, amt ? money(amt) : el("span", { class: "soft" }, "No picks yet")),
-            isHost ? el("td", {}, isPayer(p.name) ? el("span", { class: "soft" }, "Covered") : amt ? el("button", { class: "btn", type: "button", "data-k": "p" + key(p.name), onclick: () => {
+            el("td", { class: "num" }, amt ? money(amt) : el("span", { class: "soft" }, "Hasn't picked yet")),
+            isHost ? el("td", {}, amt ? el("button", { class: "btn", type: "button", "data-k": "p" + key(p.name), onclick: () => {
               paid = done ? paid.filter(x => x !== key(p.name)) : [...paid, key(p.name)]; store.set("paid:" + check.id, paid); draw();
-            } }, done ? "Undo paid" : "Mark paid") : "") : null);
+            } }, done ? "Undo" : "Mark paid") : "") : null);
         })),
         isHost && open.length ? el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: e => copy(
-          check.title + " tab. Venmo @" + check.venmo + " when you get a sec:\n\n" + open.map(p => p.name + " " + money(owes(p.picks)) + " (" + listOf(p.picks) + ")").join("\n"), e.currentTarget) }, "Copy text of who still owes")) : null);
+          check.title + " tab. Venmo @" + check.venmo + " when you get a sec:\n\n" + open.map(p => p.name + " " + money(owes(p.picks)) + " (" + listOf(p.picks) + ")").join("\n"), e.currentTarget) }, "Copy who still owes")) : null);
     }
 
     app.replaceChildren(...[
       el("header", { class: "head" }, el("h1", {}, check.title),
         el("div", { class: "meta" }, el("span", {}, check.payer + " paid " + money(check.total) + (check.date ? " on " + check.date : "")),
           el("span", { class: "no num" }, "No. " + check.id.slice(-4).toUpperCase()))),
-      el("section", {}, el("div", { class: "left" }, el("h2", { style: "margin:0" }, live ? "Left to claim" : "Left after your picks"), el("strong", { class: "cond num", id: "left" }, money(left))),
+      el("section", {}, el("div", { class: "left" }, el("h2", { style: "margin:0" }, live ? "Unclaimed" : "Left after yours"), el("strong", { class: "cond num", id: "left" }, money(left))),
         el("div", { class: "track", "aria-hidden": "true" }, el("i", { style: "width:" + Math.max(0, Math.min(100, 100 - left / check.total * 100)) + "%" })),
-        el("p", { class: "soft" }, left ? money(check.total - left) + " of " + money(check.total) + " claimed, tax and tip included." : "The whole " + money(check.total) + " is claimed."),
-        over > 5 ? el("p", { class: "bad" }, money(over) + " is claimed more than once. Look for the red notes below.") : null),
+        el("p", { class: "soft" }, left ? "out of " + money(check.total) : "All " + money(check.total) + " is covered."),
+        over > 5 ? el("p", { class: "bad" }, money(over) + " got picked twice. Check the ones in red.") : null),
       el("section", {}, me && !adding
         ? el("div", { class: "me" }, el("h2", {}, me), el("button", { class: "btn", type: "button", onclick: () => { adding = true; draw(); app.querySelector("#newname").focus(); } }, "Not you?"))
         : el("form", { onsubmit: e => { e.preventDefault(); setName(app.querySelector("#newname").value); } },
           el("label", { for: "newname" }, "Your name"),
           el("div", { class: "inline", style: "margin-top:4px" }, el("input", { id: "newname", "data-k": "newname", autocomplete: "given-name", placeholder: "Type your name", maxlength: "30", value: typedVal }), el("button", { class: "btn main" }, me ? "Switch" : "Start")),
-          live ? el("p", { class: "soft", style: "margin-top:8px" }, "Been here already? Type the same name to get your picks back.") : null)),
-      me ? el("section", { style: "padding:18px 0 0" }, el("div", { style: "padding:0 18px 8px" }, el("h2", { style: "margin-bottom:4px" }, "Tap what you had"),
-        el("p", { class: "soft" }, "Shared something? Tap it, then set how many people split it.")), el("ul", { class: "items" }, rows)) : null,
-      ready ? el("section", {}, el("h2", {}, "Your math"), el("table", { class: "rows" },
-        line("Your items", money(mySub)), check.tax ? line("Your share of tax", money(check.tax * k)) : null,
-        check.tip ? line("Your share of tip", money(check.tip * k)) : null, check.other ? line("Fees and discounts", money(check.other * k)) : null,
+          live ? el("p", { class: "soft", style: "margin-top:8px" }, "Coming back? Use the same name.") : null)),
+      me ? el("section", { style: "padding:18px 0 0" }, el("div", { style: "padding:0 18px 8px" }, el("h2", { style: "margin-bottom:4px" }, "What'd you have?"),
+        el("p", { class: "soft" }, "If you shared something, change the split.")), el("ul", { class: "items" }, rows)) : null,
+      ready ? el("section", {}, el("h2", {}, "Your total"), el("table", { class: "rows" },
+        line("What you had", money(mySub)),
+        check.fees ? line("Tax and tip, split " + check.heads + " ways", money(share)) : null,
         line(el("b", {}, "Total"), el("b", {}, money(due))))) : null,
       tally].filter(Boolean));
     const has = Object.keys(picks).length > 0 || !!claims[key(me)];
@@ -340,9 +346,9 @@ function friendView(check) {
       saving ? "Saving" : dirty || !has ? "Save" : "Saved \u2713");
     document.querySelector(".bar")?.remove();
     document.body.append(el("div", { class: "bar" }, el("div", {},
-      el("div", { class: "due" }, el("span", { role: "status" }, !me ? "Type your name to start" : !due ? "Nothing picked yet" : isPayer(me) ? "Your share" : "You owe " + check.payer,
+      el("div", { class: "due" }, el("span", { role: "status" }, !me ? "Add your name first" : !due ? "Nothing picked yet" : isPayer(me) ? "Your share" : "You owe " + check.payer,
         status ? el("span", { class: "soft" }, " · " + status) : ""), el("strong", { class: "cond num" }, money(due))),
-      isPayer(me) ? el("div", { class: "me" }, el("p", { class: "soft" }, "You covered this one, so there's nothing to send."), live && saveBtn) :
+      isPayer(me) ? el("div", { class: "me" }, el("p", { class: "soft" }, "You paid, nothing to send."), live && saveBtn) :
       el("div", { class: "pay" },
         ready && check.venmo ? el("a", { class: "btn main", href: venmo, target: "_blank", rel: "noopener", onclick: () => { save(); } }, "Pay on Venmo")
           : el("button", { class: "btn main", disabled: true }, "Pay on Venmo"),
@@ -376,8 +382,8 @@ function hostView(broken) {
   document.body.className = ""; document.title = "Guest Check";
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const blank = () => ({ name: "", qty: "1", price: "" });
-  const fresh = () => ({ title: "", date: today, payer: CONFIG.payer, venmo: CONFIG.venmo, names: "", items: [blank()], tax: "", tip: "", other: "" });
-  let d = store.get("draft", null) || fresh(), msg = "", receiptTotal = 0, link = "";
+  const fresh = () => ({ title: "", date: today, payer: CONFIG.payer, venmo: CONFIG.venmo, names: "", heads: "", items: [blank()], tax: "", tip: "", other: "" });
+  let d = { ...fresh(), ...store.get("draft", {}) }, msg = "", receiptTotal = 0, link = "";
   const keep = () => { store.set("draft", d); if (link) { link = ""; result.replaceChildren(); } sums(); };
   const field = (lab, k, extra) => el("label", {}, lab, el("input", { value: d[k], ...extra, oninput: e => { d[k] = e.target.value; keep(); } }));
   const total = el("p", { class: "num" }), rows = el("div"), result = el("div"), body = el("div");
@@ -400,9 +406,10 @@ function hostView(broken) {
     if (!d.title.trim()) return fail("Add the name of the place first.");
     if (!d.payer.trim()) return fail("Add who paid.");
     if (!/^[\w-]{1,40}$/.test(h)) return fail("Add your Venmo username.");
+    if (!(parseInt(d.heads) > 0)) return fail("Add how many people were there. Tax and tip get split by that.");
     if (!sub) return fail("Add at least one item with a price.");
     const id = "c" + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("");
-    link = location.href.split("#")[0] + "#t=" + encode({ i: id, t: d.title.trim(), d: d.date.trim(), p: d.payer.trim(), h,
+    link = location.href.split("#")[0] + "#t=" + encode({ i: id, t: d.title.trim(), d: d.date.trim(), p: d.payer.trim(), h, c: parseInt(d.heads),
       n: [...new Set(d.names.split(/[,\n]/).map(s => s.trim()).filter(Boolean))],
       l: items.map(i => [i.name.trim(), Math.max(1, parseInt(i.qty) || 1), cents(i.price)]), x: cents(d.tax), g: cents(d.tip), o: cents(d.other) });
     store.set("hosted", [...store.get("hosted", []), id]);
@@ -410,7 +417,7 @@ function hostView(broken) {
       el("div", { class: "actions", style: "margin:0" }, el("button", { class: "btn main", type: "button", onclick: e => copy(link, e.currentTarget) }, "Copy link"),
         navigator.share ? el("button", { class: "btn", type: "button", onclick: () => navigator.share({ title: d.title, url: link }).catch(() => {}) }, "Share") : null,
         el("button", { class: "btn", type: "button", onclick: () => { location.href = link; } }, "Open it")),
-      el("p", { class: "soft" }, CONFIG.api ? "Open it on this device to mark who has paid." : "Live claims are off, so friends won't see each other's picks. Their Venmo note will list what they had.")));
+      el("p", { class: "soft" }, CONFIG.api ? "Open it on this phone or computer to mark who paid." : "Live claims are off, so friends won't see each other's picks. Their Venmo note will list what they had.")));
     result.scrollIntoView({ block: "nearest" });
   }
   const paste = el("textarea", { placeholder: "2 Pork Belly 14.00\nSapporo 8.80\nTax 4.10\nTip 9.00" });
@@ -418,7 +425,7 @@ function hostView(broken) {
   function draw() {
     body.replaceChildren(
       el("section", { class: "stack" }, field("Where", "title", { placeholder: "Restaurant or bar" }),
-        el("div", { class: "two" }, field("Date", "date"), field("Who paid", "payer")), field("Venmo username", "venmo", { autocapitalize: "none", autocorrect: "off" }),
+        el("div", { class: "three" }, field("Date", "date"), field("Who paid", "payer"), field("How many people", "heads", { inputmode: "numeric" })), field("Venmo username", "venmo", { autocapitalize: "none", autocorrect: "off" }),
         field("Who was there", "names", { placeholder: "Names, separated by commas" })),
       el("section", {}, el("h2", {}, "Items"),
         el("label", {}, "Paste the receipt text", paste),
@@ -431,13 +438,13 @@ function hostView(broken) {
         } }, "Read items")), note, rows,
         el("button", { class: "btn", type: "button", onclick: () => { d.items.push(blank()); drawRows(); keep(); rows.lastChild.children[1].focus(); } }, "Add a line")),
       el("section", { class: "stack" }, el("div", { class: "three" }, field("Tax", "tax", { inputmode: "decimal", placeholder: "0.00" }), field("Tip", "tip", { inputmode: "decimal", placeholder: "0.00" }), field("Fees / disc.", "other", { placeholder: "0.00" })),
-        el("p", { class: "soft" }, "These are split in proportion to what each person ordered. Enter a discount as a negative."), total),
+        el("p", { class: "soft" }, "Split evenly by how many people were there. Use a minus for a discount."), total),
       el("section", { class: "stack" }, el("div", { class: "actions", style: "margin:0" }, el("button", { class: "btn main", type: "button", onclick: make }, "Make the link"),
         el("button", { class: "btn", type: "button", onclick: () => { d = fresh(); receiptTotal = 0; note.textContent = ""; draw(); keep(); } }, "Start over")), result));
     drawRows(); sums();
   }
   app.replaceChildren(el("header", { class: "head" }, el("h1", {}, "Guest Check"),
-    el("div", { class: "meta" }, el("span", {}, broken ? "That link is incomplete. Ask for it again, or start a new check here." : "Enter the check, send one link, everyone taps what they had."))), body);
+    el("div", { class: "meta" }, el("span", {}, broken ? "That link is incomplete. Ask for it again, or start a new check here." : "Put in the check, send the link."))), body);
   draw();
 }
 
