@@ -341,10 +341,10 @@ function friendView(check) {
 
     let tally = null;
     if (live) {
-      const people = names.filter(n => !isPayer(n)).map(n => all[key(n)] || { name: n, picks: {} })
+      const people = names.map(n => all[key(n)] || { name: n, picks: {} })
         .filter(p => owes(p.picks) || opened.has(key(p.name)) || check.names.some(n => key(n) === key(p.name)));
-      const open = people.filter(p => owes(p.picks) > 0 && !paid.includes(key(p.name)));
-      if (people.length) tally = el("section", {}, el("h2", {}, "Who owes what"),
+      const open = people.filter(p => !isPayer(p.name) && owes(p.picks) > 0 && !paid.includes(key(p.name)));
+      if (people.length) tally = el("section", {}, el("h2", {}, "Who had what"),
         el("table", { class: "rows" }, people.flatMap(p => {
           const amt = owes(p.picks), done = paid.includes(key(p.name));
           const pk = key(p.name), off = dropped[pk] || {}, isOpen = opened.has(pk);
@@ -352,7 +352,7 @@ function friendView(check) {
           const row = el("tr", {}, el("td", {}, list.length ? el("button", { class: "nameb" + (isHost && done ? " paid" : ""), type: "button", "data-k": "o" + pk, "aria-expanded": String(isOpen),
             onclick: () => { if (isOpen) { opened.delete(pk); delete dropped[pk]; } else opened.add(pk); draw(); } }, el("span", { class: "tri" }), p.name) : p.name),
             el("td", { class: "num" }, amt ? money(amt) : el("span", { class: "soft" }, "Hasn't picked yet")),
-            isHost ? el("td", {}, amt ? el("button", { class: "btn", type: "button", "data-k": "p" + key(p.name), onclick: () => {
+            isHost ? el("td", {}, amt && !isPayer(p.name) ? el("button", { class: "btn", type: "button", "data-k": "p" + key(p.name), onclick: () => {
               paid = done ? paid.filter(x => x !== key(p.name)) : [...paid, key(p.name)]; store.set("paid:" + check.id, paid); draw();
             } }, done ? "Undo" : "Mark paid") : "") : null);
           return isOpen && list.length ? [row, el("tr", {}, el("td", { colspan: "3", class: "picks" }, list.map(x =>
