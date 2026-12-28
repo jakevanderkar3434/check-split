@@ -41,7 +41,7 @@ const CONFIG = {
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--desk);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;padding:16px 12px 40px}
-body.friend{padding-bottom:190px}
+body.friend{padding-bottom:220px}
 main{max-width:520px;margin:0 auto;background:var(--paper);border-radius:4px;overflow:hidden}
 [hidden]{display:none!important}
 h1,h2,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
@@ -341,6 +341,7 @@ function friendView(check) {
         check.fees ? line("Tax and tip, split " + check.heads + " ways", money(share)) : null,
         line(el("b", {}, "Total"), el("b", {}, money(due))))) : null,
       tally].filter(Boolean));
+    const payLine = "Send Apple Pay or Venmo @" + check.venmo;
     const has = Object.keys(picks).length > 0 || !!claims[key(me)];
     const saveBtn = el("button", { class: "btn", type: "button", "data-k": "save", disabled: !dirty || saving, onclick: save },
       saving ? "Saving" : dirty || !has ? "Save" : "Saved \u2713");
@@ -348,7 +349,8 @@ function friendView(check) {
     document.body.append(el("div", { class: "bar" }, el("div", {},
       el("div", { class: "due" }, el("span", { role: "status" }, !me ? "Add your name first" : !due ? "Nothing picked yet" : isPayer(me) ? "Your share" : "You owe",
         status ? el("span", { class: "soft" }, " · " + status) : ""), el("strong", { class: "cond num" }, money(due))),
-      isPayer(me) ? el("div", { class: "me" }, el("p", { class: "soft" }, "You paid, nothing to send."), live && saveBtn) :
+      isPayer(me) ? null : el("p", { class: "soft", style: "margin-bottom:9px" }, payLine),
+      isPayer(me) ? el("div", { class: "me" }, el("p", { class: "soft" }, payLine), live && saveBtn) :
       el("div", { class: "pay" },
         ready && check.venmo ? el("a", { class: "btn main", href: venmo, target: "_blank", rel: "noopener", onclick: () => { save(); } }, "Pay on Venmo")
           : el("button", { class: "btn main", disabled: true }, "Pay on Venmo"),
