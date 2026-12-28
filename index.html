@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Porco's</title>
-<meta name="description" content="Pick what you had, see what you owe.">
+<meta name="description" content="Dec 26 tab">
 <meta property="og:title" content="Porco's">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://jakevanderkar3434.github.io/guest-check/preview.png">
+<meta property="og:image" content="https://jakevanderkar3434.github.io/guest-check/porcos.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Porco's, Dec 26. Pick what you had.">
+<meta property="og:image:alt" content="Porco's, Dec 26 tab">
 <meta name="twitter:card" content="summary_large_image">
-<meta property="og:description" content="Pick what you had, see what you owe.">
+<meta property="og:description" content="Dec 26 tab">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='2' fill='%23ffffff'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h8' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -98,6 +98,12 @@ label input,label textarea{margin-top:4px;font-weight:500}
 .rows td:nth-child(n+2){text-align:right;padding-left:10px}
 .rows tr:last-child td{border-bottom:0}
 .rows .btn{min-height:44px;padding:6px 10px;font-size:14px;border-width:1.5px}
+.nameb{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;padding:0;border:0;background:none;font-weight:600;text-align:left;overflow-wrap:anywhere}
+.tri{width:8px;height:8px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}
+[aria-expanded=true] .tri{transform:rotate(45deg)}
+.rows td.picks{padding:0 0 10px 18px;text-align:left}
+.mini{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;width:100%;min-height:44px;padding:6px 0;border:0;background:none;text-align:left}
+.mini:not(.on){color:var(--soft);text-decoration:line-through}
 .paid{text-decoration:line-through;color:var(--soft)}
 .left{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .left strong{font-size:40px}
@@ -185,7 +191,8 @@ function friendView(check) {
   const isHost = store.get("hosted", []).includes(check.id);
   const mine = store.get(sk, { name: "", picks: {} });
   let me = mine.name, picks = mine.picks, claims = {}, adding = false;
-  let status = live ? "Loading" : "", dirty = live && !!mine.dirty, saving = false, rev = 0, paid = store.get("paid:" + check.id, []);
+  let status = live ? "Loading" : "", dirty = live && !!mine.dirty, saving = false, rev = 0,
+    opened = new Set(), dropped = {}, fixing = 0, chain = Promise.resolve(), paid = store.get("paid:" + check.id, []);
 
   const units = p => p[0] / p[1];
   const subOf = ps => check.items.reduce((a, it, i) => a + (ps[i] ? it.cents / it.qty * units(ps[i]) : 0), 0);
@@ -216,7 +223,7 @@ function friendView(check) {
     try {
       const r = await fetch(CONFIG.api + "?id=" + encodeURIComponent(check.id));
       const d = await r.json(); if (!d.ok) throw 0;
-      if (at !== rev || saving) return; // picks changed while this was loading, so it is out of date
+      if (at !== rev || saving || fixing) return; // picks changed while this was loading, so it is out of date
       claims = {};
       d.claims.forEach(c => claims[key(c.name)] = { name: String(c.name), picks: clean(c.picks) });
       if (me && !dirty && claims[key(me)]) picks = claims[key(me)].picks;
@@ -245,6 +252,30 @@ function friendView(check) {
     keep();
     if (dirty) saveTimer = setTimeout(save, ok ? 0 : 5000);
     draw();
+  }
+  // Turn one item on or off for anyone in the list. Reads their latest picks first so nothing newer gets lost.
+  function toggleFor(k, i) {
+    const cur = k === key(me) ? picks : claims[k].picks, on = !!cur[i];
+    const p = on ? cur[i] : dropped[k][i];
+    if (on) (dropped[k] = dropped[k] || {})[i] = p; else delete dropped[k][i];
+    const put = ps => { if (on) delete ps[i]; else ps[i] = p; };
+    put(cur);
+    if (k === key(me)) return changed();
+    rev++; fixing++; status = ""; draw();
+    chain = chain.then(async () => {
+      try {
+        const d = await (await fetch(CONFIG.api + "?id=" + encodeURIComponent(check.id))).json();
+        const c = d.ok && d.claims.find(c => key(c.name) === k); if (!c) throw 0;
+        const ps = clean(c.picks); put(ps);
+        const r = await fetch(CONFIG.api, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ id: check.id, name: c.name, picks: ps }) });
+        if ((await r.json()).ok !== true) throw 0;
+      } catch {
+        if (on) { claims[k].picks[i] = p; delete dropped[k][i]; } else { delete claims[k].picks[i]; (dropped[k] = dropped[k] || {})[i] = p; }
+        status = "That change didn't save, try it again";
+      }
+      fixing--; rev++; draw();
+    });
   }
   function changed() {
     rev++;
@@ -311,16 +342,22 @@ function friendView(check) {
     let tally = null;
     if (live) {
       const people = names.filter(n => !isPayer(n)).map(n => all[key(n)] || { name: n, picks: {} })
-        .filter(p => owes(p.picks) || check.names.some(n => key(n) === key(p.name)));
+        .filter(p => owes(p.picks) || opened.has(key(p.name)) || check.names.some(n => key(n) === key(p.name)));
       const open = people.filter(p => owes(p.picks) > 0 && !paid.includes(key(p.name)));
       if (people.length) tally = el("section", {}, el("h2", {}, "Who owes what"),
-        el("table", { class: "rows" }, people.map(p => {
+        el("table", { class: "rows" }, people.flatMap(p => {
           const amt = owes(p.picks), done = paid.includes(key(p.name));
-          return el("tr", {}, el("td", { class: isHost && done ? "paid" : "" }, p.name),
+          const pk = key(p.name), off = dropped[pk] || {}, isOpen = opened.has(pk);
+          const list = check.items.map((it, i) => ({ it, i, p: p.picks[i] || off[i], on: !!p.picks[i] })).filter(x => x.p);
+          const row = el("tr", {}, el("td", {}, list.length ? el("button", { class: "nameb" + (isHost && done ? " paid" : ""), type: "button", "data-k": "o" + pk, "aria-expanded": String(isOpen),
+            onclick: () => { if (isOpen) { opened.delete(pk); delete dropped[pk]; } else opened.add(pk); draw(); } }, el("span", { class: "tri" }), p.name) : p.name),
             el("td", { class: "num" }, amt ? money(amt) : el("span", { class: "soft" }, "Hasn't picked yet")),
             isHost ? el("td", {}, amt ? el("button", { class: "btn", type: "button", "data-k": "p" + key(p.name), onclick: () => {
               paid = done ? paid.filter(x => x !== key(p.name)) : [...paid, key(p.name)]; store.set("paid:" + check.id, paid); draw();
             } }, done ? "Undo" : "Mark paid") : "") : null);
+          return isOpen && list.length ? [row, el("tr", {}, el("td", { colspan: "3", class: "picks" }, list.map(x =>
+            el("button", { class: "mini" + (x.on ? " on" : ""), type: "button", "data-k": "t" + pk + "|" + x.i, "aria-pressed": String(x.on), onclick: () => toggleFor(pk, x.i) },
+              el("span", { class: "box" }), el("span", {}, (x.it.name + " " + label(x.p)).trim()), el("span", { class: "num" }, money(x.it.cents / x.it.qty * units(x.p)))))))] : [row];
         })),
         isHost && open.length ? el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: e => copy(
           check.title + " tab. Venmo @" + check.venmo + " when you get a sec:\n\n" + open.map(p => p.name + " " + money(owes(p.picks)) + " (" + listOf(p.picks) + ")").join("\n"), e.currentTarget) }, "Copy who still owes")) : null);
