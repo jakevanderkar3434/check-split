@@ -190,7 +190,9 @@ function friendView(check) {
   const live = !!CONFIG.api, sk = "check:" + check.id;
   const isHost = store.get("hosted", []).includes(check.id);
   const mine = store.get(sk, { name: "", picks: {} });
-  let me = mine.name, picks = mine.picks, claims = {}, adding = false;
+  // Always start on a blank name. The exception is picks that never got saved, so they can still go through.
+  const resume = !live || !!mine.dirty;
+  let loaded = false, me = resume ? mine.name : "", picks = resume ? mine.picks : {}, claims = {}, adding = false;
   let status = live ? "Loading" : "", dirty = live && !!mine.dirty, saving = false, rev = 0,
     opened = new Set(), dropped = {}, fixing = 0, chain = Promise.resolve(), paid = store.get("paid:" + check.id, []);
 
@@ -224,7 +226,7 @@ function friendView(check) {
       const r = await fetch(CONFIG.api + "?id=" + encodeURIComponent(check.id));
       const d = await r.json(); if (!d.ok) throw 0;
       if (at !== rev || saving || fixing) return; // picks changed while this was loading, so it is out of date
-      claims = {};
+      claims = {}; loaded = true;
       d.claims.forEach(c => claims[key(c.name)] = { name: String(c.name), picks: clean(c.picks) });
       if (me && !dirty && claims[key(me)]) picks = claims[key(me)].picks;
       if (!dirty) status = "";
@@ -287,6 +289,9 @@ function friendView(check) {
     if (live && key(n) !== key(me)) {
       await save();
       if (dirty) { status = "Wait for " + me + "'s picks to save first."; return draw(); }
+      // Get this person's saved picks before they start, so a new tap can't replace them.
+      status = "Loading"; draw(); await load();
+      if (!loaded) return;
       const had = claims[key(n)];
       picks = had ? had.picks : {};
       status = ""; rev++;
