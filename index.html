@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guest Check</title>
+<meta name="description" content="Tap what you had, see what you owe.">
+<meta property="og:title" content="Guest Check">
+<meta property="og:description" content="Tap what you had, see what you owe.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='2' fill='%23ffffff'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h8' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+/* ===== SETTINGS: the only part you should need to edit ===== */
+const CONFIG = {
+  payer: "Jake",
+  venmo: "jake_vanderkar",
+  // Paste the Apps Script web app URL (ends in /exec) to turn on live claims.
+  // Leave it empty and the site still works, but friends can't see each other's picks.
+  api: "https://script.google.com/macros/s/AKfycbwTcuONPs95PEzNfZrhz9CszK4vcV7Nst0_iUkxScUGc4_2aJoZKnSy_Sqds-purooP/exec",
+  // The check people see at the plain site address. Set to null to show the "new check" form instead.
+  // Site address + #new always opens the form. Site address + #host adds your "Mark paid" buttons.
+  // Items: [name, quantity, line total in cents]. Tax, tip and other are in cents too.
+  current: {
+    i: "ctiki1226", t: "Tiki Night", d: "Dec 26", p: "Jake", h: "jake_vanderkar", n: [],
+    l: [
+      ["Somethin' Tequila", 4, 7200], ["Mai Tai", 3, 5400], ["Lime-In-Dee", 3, 5400], ["Dying Bastard", 4, 7200],
+      ["Truffle Fries", 3, 2100], ["Lumpia", 3, 2400], ["Rum Runner", 1, 1800], ["Zombie", 1, 1800],
+      ["Miami Vice", 3, 5400], ["Planet Of The Apes", 1, 1800], ["Blackbeard's Ghost", 1, 1800], ["Chicken Skewers", 1, 1300],
+      ["Holo Holo", 2, 3600], ["Narragansett", 2, 1000], ["Navy Grog", 1, 1800], ["The Curse", 1, 1800], ["Fog Cutter", 1, 1800]
+    ],
+    x: 4288, g: 10720, o: 0
+  }
+};
+</script>
+<style>
+:root{--paper:#ffffff;--paper2:#ffffff;--rule:#cfd6e4;--ink:#14213d;--soft:#55617a;--red:#b3261e;--mark:#ffe27a;--desk:#dde4f0;color-scheme:light}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--desk);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;padding:16px 12px 40px}
+body.friend{padding-bottom:190px}
+main{max-width:520px;margin:0 auto;background:var(--paper);border-radius:4px;overflow:hidden}
+[hidden]{display:none!important}
+h1,h2,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:38px;overflow-wrap:anywhere}
+h2{font-size:23px;margin-bottom:10px}
+p{margin:0}
+.head{padding:20px 18px 16px;border-bottom:3px solid var(--ink)}
+.meta{display:flex;justify-content:space-between;gap:12px;color:var(--soft);margin-top:6px}
+.no{color:var(--red);font-weight:600;white-space:nowrap}
+section{padding:18px;border-bottom:1px solid var(--rule)}
+section:last-child{border-bottom:0}
+.soft{color:var(--soft);font-size:15px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bad{color:var(--red);font-weight:600}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #1766c2;outline-offset:2px}
+.btn{min-height:46px;padding:10px 16px;border:2px solid var(--ink);background:transparent;border-radius:4px;font-weight:600}
+.btn.main{background:var(--ink);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.inline{display:flex;gap:8px;margin-top:10px}
+input,textarea{width:100%;min-height:44px;padding:9px 10px;background:#fff;border:1.5px solid var(--soft);border-radius:4px;font-size:16px}
+textarea{min-height:120px;resize:vertical}
+label{display:block;font-weight:600}
+label input,label textarea{margin-top:4px;font-weight:500}
+.items{list-style:none;margin:0;padding:0}
+.item{border-bottom:1px solid var(--rule)}
+.item:last-child{border:0}
+.item.on{background:var(--mark)}
+.pick{display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;align-items:start;width:100%;min-height:56px;padding:14px 18px;border:0;background:none;text-align:left}
+.box{width:22px;height:22px;border:2px solid var(--ink);border-radius:3px;display:grid;place-items:center;margin-top:1px}
+.on .box::after{content:"";width:11px;height:6px;border:solid var(--ink);border-width:0 0 3px 3px;transform:translateY(-2px) rotate(-45deg)}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.who{grid-column:2/4;font-size:14px;color:var(--soft)}
+.on .who{color:var(--ink)}
+.tune{display:flex;flex-wrap:wrap;gap:10px 22px;padding:0 18px 14px 56px}
+.step{display:flex;align-items:center;gap:8px;font-size:15px}
+.step button{width:44px;height:44px;border:1.5px solid var(--ink);background:#fff8;border-radius:4px;font-size:21px;line-height:1}
+.step b{min-width:18px;text-align:center}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--paper2);border-top:3px solid var(--ink);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar>div{max-width:488px;margin:0 auto}
+.due{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:9px}
+.due strong{font-size:36px}
+.pay{display:flex;gap:8px}
+.pay .main{flex:1;text-align:center;text-decoration:none}
+.rows{width:100%;border-collapse:collapse}
+.rows td{padding:9px 0;border-bottom:1px solid var(--rule);vertical-align:middle}
+.rows td:nth-child(n+2){text-align:right;padding-left:10px}
+.rows tr:last-child td{border-bottom:0}
+.rows .btn{min-height:44px;padding:6px 10px;font-size:14px;border-width:1.5px}
+.paid{text-decoration:line-through;color:var(--soft)}
+.left{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.left strong{font-size:40px}
+.track{height:12px;border:1.5px solid var(--ink);border-radius:3px;margin:8px 0;overflow:hidden}
+.track i{display:block;height:100%;background:var(--ink)}
+.me{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.me h2{margin:0;overflow-wrap:anywhere}
+.stack{display:grid;gap:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.edit{display:grid;grid-template-columns:52px 1fr 88px 44px;gap:6px;margin-bottom:8px}
+.edit button{border:0;background:none;font-size:22px;color:var(--red)}
+.edit.hdr{margin-bottom:4px;font-size:14px;font-weight:600;color:var(--soft)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+"use strict";
+const app = document.getElementById("app");
+const money = c => (c < 0 ? "-$" : "$") + (Math.abs(Math.round(c)) / 100).toFixed(2);
+const cents = s => { const n = parseFloat(String(s).replace(/[$,\s]/g, "")); return isFinite(n) ? Math.round(n * 100) : 0; };
+const key = s => String(s).trim().toLowerCase();
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+// Builds elements with text nodes only, so nothing in a link can inject markup.
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c);
+  return e;
+}
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = el("textarea", { value: text }); document.body.append(t); t.select();
+    document.execCommand("copy"); t.remove();
+  }
+  const was = btn.textContent; btn.textContent = "Copied"; setTimeout(() => btn.textContent = was, 1500);
+}
+
+/* ---------- the link holds the whole check ---------- */
+function encode(o) {
+  let s = ""; new TextEncoder().encode(JSON.stringify(o)).forEach(b => s += String.fromCharCode(b));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decode(h) {
+  try {
+    const raw = atob(h.replace(/-/g, "+").replace(/_/g, "/"));
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+    const int = n => Number.isFinite(n) ? Math.round(n) : 0;
+    const items = o.l.map(([n, q, c]) => ({ name: String(n), qty: Math.max(1, int(q)), cents: int(c) }));
+    if (!items.length) return null;
+    const c = {
+      id: String(o.i), title: String(o.t), date: String(o.d || ""), payer: String(o.p),
+      venmo: /^[\w-]{1,40}$/.test(o.h) ? o.h : "", names: (o.n || []).map(String), items,
+      tax: int(o.x), tip: int(o.g), other: int(o.o)
+    };
+    c.sub = items.reduce((a, i) => a + i.cents, 0);
+    c.total = c.sub + c.tax + c.tip + c.other;
+    return c.sub > 0 ? c : null;
+  } catch { return null; }
+}
+
+/* ---------- friend view ---------- */
+let poll, saveTimer, flush = null;
+// Send any unsaved picks the moment someone leaves the page or switches apps.
+addEventListener("visibilitychange", () => { if (document.hidden && flush) flush(); });
+addEventListener("pagehide", () => { if (flush) flush(); });
+function friendView(check) {
+  document.body.className = "friend";
+  document.title = check.title + " check";
+  const live = !!CONFIG.api, sk = "check:" + check.id;
+  const isHost = store.get("hosted", []).includes(check.id);
+  const mine = store.get(sk, { name: "", picks: {} });
+  let me = mine.name, picks = mine.picks, claims = {}, adding = false;
+  let status = live ? "Loading picks" : "", dirty = live && !!mine.dirty, saving = false, rev = 0, paid = store.get("paid:" + check.id, []);
+
+  const units = p => p[0] / p[1];
+  const subOf = ps => check.items.reduce((a, it, i) => a + (ps[i] ? it.cents / it.qty * units(ps[i]) : 0), 0);
+  const owes = ps => Math.round(subOf(ps) * check.total / check.sub);
+  const isPayer = n => key(n) === key(check.payer);
+  const everyone = () => {
+    const all = {};
+    for (const [k, v] of Object.entries(claims)) all[k] = v;
+    if (me) all[key(me)] = { name: me, picks };
+    return all;
+  };
+  const label = p => p[1] > 1 ? (p[0] > 1 ? p[0] + " split " + p[1] + " ways" : "1/" + p[1]) : p[0] > 1 ? "x" + p[0] : "";
+  const listOf = ps => check.items.map((it, i) => ps[i] ? (it.name + " " + label(ps[i])).trim() : null).filter(Boolean).join(", ");
+  const clean = ps => {
+    const out = {};
+    check.items.forEach((it, i) => {
+      const p = ps && ps[i];
+      if (Array.isArray(p) && p[0] >= 1 && p[1] >= 1) out[i] = [Math.min(it.qty, Math.round(p[0])), Math.min(30, Math.round(p[1]))];
+    });
+    return out;
+  };
+
+  async function load() {
+    if (!live || document.hidden) return;
+    const at = rev;
+    try {
+      const r = await fetch(CONFIG.api + "?id=" + encodeURIComponent(check.id));
+      const d = await r.json(); if (!d.ok) throw 0;
+      if (at !== rev || saving) return; // picks changed while this was loading, so it is out of date
+      claims = {};
+      d.claims.forEach(c => claims[key(c.name)] = { name: String(c.name), picks: clean(c.picks) });
+      if (me && !dirty && claims[key(me)]) picks = claims[key(me)].picks;
+      if (!dirty) status = "";
+    } catch { status = "Can't reach the shared tally. Retrying."; }
+    draw();
+  }
+  const keep = () => store.set(sk, { name: me, picks, dirty });
+  async function save() {
+    clearTimeout(saveTimer);
+    if (!live || !me || !dirty || saving) return;
+    const sent = JSON.stringify(picks);
+    let ok = false;
+    saving = true; status = ""; draw();
+    try {
+      // text/plain avoids a CORS preflight, which Apps Script cannot answer.
+      const r = await fetch(CONFIG.api, { method: "POST", keepalive: true, headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ id: check.id, name: me, picks }) });
+      ok = (await r.json()).ok === true;
+    } catch {}
+    saving = false; rev++;
+    if (ok) {
+      claims[key(me)] = { name: me, picks: JSON.parse(sent) };
+      if (sent === JSON.stringify(picks)) dirty = false;
+    } else status = "Not saved. Retrying, keep this open.";
+    keep();
+    if (dirty) saveTimer = setTimeout(save, ok ? 0 : 5000);
+    draw();
+  }
+  function changed() {
+    rev++;
+    if (live) { dirty = true; status = ""; clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }
+    keep(); draw();
+  }
+  async function setName(n) {
+    n = n.trim().slice(0, 30); if (!n) return;
+    if (live && key(n) !== key(me)) {
+      await save();
+      if (dirty) { status = "Wait for " + me + "'s picks to save first."; return draw(); }
+      const had = claims[key(n)];
+      picks = had ? had.picks : {};
+      status = ""; rev++;
+    }
+    me = n; adding = false; keep(); draw();
+  }
+  function step(text, val, min, max, fk, set) {
+    const b = (s, d, a) => el("button", { type: "button", "data-k": fk + s, "aria-label": a + " " + text.toLowerCase(),
+      disabled: val + d < min || val + d > max, onclick: () => set(val + d) }, s);
+    return el("div", { class: "step" }, text, b("−", -1, "Decrease"), el("b", { class: "num" }, String(val)), b("+", 1, "Increase"));
+  }
+
+  function draw() {
+    const focus = document.activeElement && document.activeElement.dataset.k;
+    const typed = app.querySelector("#newname"), typedVal = typed ? typed.value : "";
+    const all = everyone(), names = [...check.names];
+    Object.values(all).forEach(p => { if (!names.some(n => key(n) === key(p.name))) names.push(p.name); });
+    if (!names.some(isPayer)) names.unshift(check.payer);
+    const mySub = subOf(picks), due = owes(picks), k = mySub / check.sub, ready = me && due > 0;
+
+    const gross = check.total / check.sub;
+    let leftSub = 0, overSub = 0;
+    check.items.forEach((it, i) => {
+      const n = it.qty - Object.values(all).reduce((a, x) => a + (x.picks[i] ? units(x.picks[i]) : 0), 0);
+      if (n > 0.001) leftSub += n * it.cents / it.qty; else if (n < -0.001) overSub -= n * it.cents / it.qty;
+    });
+    const left = Math.round(leftSub * gross), over = Math.round(overSub * gross);
+    const fmt = n => String(Math.round(n * 100) / 100);
+    const rows = check.items.map((it, i) => {
+      const p = picks[i];
+      let who = null;
+      if (live) {
+        const takers = Object.values(all).filter(x => x.picks[i]);
+        const got = takers.reduce((a, x) => a + units(x.picks[i]), 0), left = it.qty - got;
+        const text = takers.map(x => (key(x.name) === key(me) ? "You" : x.name) + (label(x.picks[i]) ? " (" + label(x.picks[i]) + ")" : "")).join(", ");
+        if (takers.length) who = el("span", { class: "who" }, text,
+          left < -0.01 ? el("span", { class: "bad" }, ". Claimed more than once: raise the split") : left > 0.01 ? ". " + fmt(left) + " of " + it.qty + " left" : ". All claimed");
+      }
+      return el("li", { class: "item" + (p ? " on" : "") },
+        el("button", { class: "pick", type: "button", "data-k": "i" + i, "aria-pressed": String(!!p),
+          onclick: () => { if (p) delete picks[i]; else picks[i] = [1, 1]; changed(); } },
+          el("span", { class: "box" }), el("span", { class: "nm" }, (it.qty > 1 ? it.qty + " " : "") + it.name),
+          el("span", { class: "num" }, money(it.cents), it.qty > 1 ? el("span", { class: "soft" }, " (" + money(it.cents / it.qty) + " ea)") : null), who),
+        p ? el("div", { class: "tune" },
+          it.qty > 1 ? step("How many", p[0], 1, it.qty, "q" + i, v => { picks[i] = [v, p[1]]; changed(); }) : null,
+          step("Split between", p[1], 1, 30, "s" + i, v => { picks[i] = [p[0], v]; changed(); })) : null);
+    });
+
+    const note = check.title + ": " + listOf(picks);
+    const venmo = "https://venmo.com/" + check.venmo + "?txn=pay&amount=" + (due / 100).toFixed(2) + "&note=" + encodeURIComponent(note.slice(0, 250));
+    const line = (a, b) => el("tr", {}, el("td", {}, a), el("td", { class: "num" }, b));
+
+    let tally = null;
+    if (live) {
+      const people = names.map(n => all[key(n)] || { name: n, picks: {} });
+      const open = people.filter(p => !isPayer(p.name) && owes(p.picks) > 0 && !paid.includes(key(p.name)));
+      tally = el("section", {}, el("h2", {}, "Where the table stands"),
+        el("table", { class: "rows" }, people.map(p => {
+          const amt = owes(p.picks), done = paid.includes(key(p.name));
+          return el("tr", {}, el("td", { class: isHost && done ? "paid" : "" }, p.name),
+            el("td", { class: "num" }, amt ? money(amt) : el("span", { class: "soft" }, "No picks yet")),
+            isHost ? el("td", {}, isPayer(p.name) ? el("span", { class: "soft" }, "Covered") : amt ? el("button", { class: "btn", type: "button", "data-k": "p" + key(p.name), onclick: () => {
+              paid = done ? paid.filter(x => x !== key(p.name)) : [...paid, key(p.name)]; store.set("paid:" + check.id, paid); draw();
+            } }, done ? "Undo paid" : "Mark paid") : "") : null);
+        })),
+        isHost && open.length ? el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: e => copy(
+          check.title + " tab. Venmo @" + check.venmo + " when you get a sec:\n\n" + open.map(p => p.name + " " + money(owes(p.picks)) + " (" + listOf(p.picks) + ")").join("\n"), e.currentTarget) }, "Copy text of who still owes")) : null);
+    }
+
+    app.replaceChildren(...[
+      el("header", { class: "head" }, el("h1", {}, check.title),
+        el("div", { class: "meta" }, el("span", {}, check.payer + " paid " + money(check.total) + (check.date ? " on " + check.date : "")),
+          el("span", { class: "no num" }, "No. " + check.id.slice(-4).toUpperCase()))),
+      el("section", {}, el("div", { class: "left" }, el("h2", { style: "margin:0" }, live ? "Left to claim" : "Left after your picks"), el("strong", { class: "cond num", id: "left" }, money(left))),
+        el("div", { class: "track", "aria-hidden": "true" }, el("i", { style: "width:" + Math.max(0, Math.min(100, 100 - left / check.total * 100)) + "%" })),
+        el("p", { class: "soft" }, left ? money(check.total - left) + " of " + money(check.total) + " claimed, tax and tip included." : "The whole " + money(check.total) + " is claimed."),
+        over > 5 ? el("p", { class: "bad" }, money(over) + " is claimed more than once. Look for the red notes below.") : null),
+      el("section", {}, me && !adding
+        ? el("div", { class: "me" }, el("h2", {}, me), el("button", { class: "btn", type: "button", onclick: () => { adding = true; draw(); app.querySelector("#newname").focus(); } }, "Not you?"))
+        : el("form", { onsubmit: e => { e.preventDefault(); setName(app.querySelector("#newname").value); } },
+          el("label", { for: "newname" }, "Your name"),
+          el("div", { class: "inline", style: "margin-top:4px" }, el("input", { id: "newname", "data-k": "newname", autocomplete: "given-name", placeholder: "Type your name", maxlength: "30", value: typedVal }), el("button", { class: "btn main" }, me ? "Switch" : "Start")),
+          live ? el("p", { class: "soft", style: "margin-top:8px" }, "Been here already? Type the same name to get your picks back.") : null)),
+      me ? el("section", { style: "padding:18px 0 0" }, el("div", { style: "padding:0 18px 8px" }, el("h2", { style: "margin-bottom:4px" }, "Tap what you had"),
+        el("p", { class: "soft" }, "Shared something? Tap it, then set how many people split it.")), el("ul", { class: "items" }, rows)) : null,
+      ready ? el("section", {}, el("h2", {}, "Your math"), el("table", { class: "rows" },
+        line("Your items", money(mySub)), check.tax ? line("Your share of tax", money(check.tax * k)) : null,
+        check.tip ? line("Your share of tip", money(check.tip * k)) : null, check.other ? line("Fees and discounts", money(check.other * k)) : null,
+        line(el("b", {}, "Total"), el("b", {}, money(due))))) : null,
+      tally].filter(Boolean));
+    const has = Object.keys(picks).length > 0 || !!claims[key(me)];
+    const saveBtn = el("button", { class: "btn", type: "button", "data-k": "save", disabled: !dirty || saving, onclick: save },
+      saving ? "Saving" : dirty || !has ? "Save" : "Saved \u2713");
+    document.querySelector(".bar")?.remove();
+    document.body.append(el("div", { class: "bar" }, el("div", {},
+      el("div", { class: "due" }, el("span", { role: "status" }, !me ? "Type your name to start" : !due ? "Nothing picked yet" : isPayer(me) ? "Your share" : "You owe " + check.payer,
+        status ? el("span", { class: "soft" }, " · " + status) : ""), el("strong", { class: "cond num" }, money(due))),
+      isPayer(me) ? el("div", { class: "me" }, el("p", { class: "soft" }, "You covered this one, so there's nothing to send."), live && saveBtn) :
+      el("div", { class: "pay" },
+        ready && check.venmo ? el("a", { class: "btn main", href: venmo, target: "_blank", rel: "noopener", onclick: () => { save(); } }, "Pay on Venmo")
+          : el("button", { class: "btn main", disabled: true }, "Pay on Venmo"),
+        live && me ? saveBtn : null,
+        el("button", { class: "btn", type: "button", disabled: !ready, onclick: e => copy(me + " owes " + money(due) + " for " + note, e.currentTarget) }, "Copy")))));
+    if (focus) document.querySelector('[data-k="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true });
+  }
+  flush = save;
+  draw(); if (dirty) save().then(load); else load();
+  if (live) poll = setInterval(load, 10000);
+}
+
+/* ---------- host view ---------- */
+function parseReceipt(text) {
+  const out = { items: [], tax: 0, tip: 0, other: 0, total: 0 };
+  for (const raw of text.split("\n")) {
+    const m = raw.trim().match(/^(.*?)[\s.:]*(-?)\s*\$?\s*(-?\d[\d,]*\.\d{2})\s*$/); if (!m || !m[1]) continue;
+    let name = m[1].trim(), c = cents(m[3]) * (m[2] ? -1 : 1), qty = 1;
+    if (/^(sub\s*-?total|balance|amount|visa|master\s?card|amex|discover|cash|change|payment|card)\b/i.test(name)) continue;
+    if (/^(grand\s+)?total\b/i.test(name)) { out.total = c; continue; }
+    if (/^((sales|state|local|city|county|liquor|food)\s+)*tax\b/i.test(name)) { out.tax += c; continue; }
+    if (/^(tip|gratuity|auto\s*-?grat\w*|large party)\b[\s\d.%()]*$/i.test(name)) { out.tip += c; continue; }
+    if (c < 0 || /^(discount|promo|coupon|comp|service (charge|fee)|surcharge|processing fee)\b/i.test(name)) { out.other += c; continue; }
+    const q = name.match(/^(\d{1,2})\s*[x×]?\s+(?!(oz|pc|pcs|piece|in|inch|ct)\b)(.+)$/i);
+    if (q && +q[1] > 0) { qty = +q[1]; name = q[3]; }
+    out.items.push({ name, qty: String(qty), price: (c / 100).toFixed(2) });
+  }
+  return out;
+}
+function hostView(broken) {
+  document.body.className = ""; document.title = "Guest Check";
+  const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const blank = () => ({ name: "", qty: "1", price: "" });
+  const fresh = () => ({ title: "", date: today, payer: CONFIG.payer, venmo: CONFIG.venmo, names: "", items: [blank()], tax: "", tip: "", other: "" });
+  let d = store.get("draft", null) || fresh(), msg = "", receiptTotal = 0, link = "";
+  const keep = () => { store.set("draft", d); if (link) { link = ""; result.replaceChildren(); } sums(); };
+  const field = (lab, k, extra) => el("label", {}, lab, el("input", { value: d[k], ...extra, oninput: e => { d[k] = e.target.value; keep(); } }));
+  const total = el("p", { class: "num" }), rows = el("div"), result = el("div"), body = el("div");
+  const good = () => d.items.filter(i => i.name.trim() && cents(i.price) > 0);
+  function sums() {
+    const sub = good().reduce((a, i) => a + cents(i.price), 0), all = sub + cents(d.tax) + cents(d.tip) + cents(d.other);
+    total.replaceChildren("Items " + money(sub) + ", grand total ", el("b", {}, money(all)),
+      receiptTotal && receiptTotal !== all ? el("span", { class: "bad" }, ". Receipt says " + money(receiptTotal) + ", so check for a missed line or tip.") : "");
+  }
+  function drawRows() {
+    rows.replaceChildren(el("div", { class: "edit hdr" }, el("span", {}, "Qty"), el("span", {}, "Item"), el("span", {}, "Line total")), ...d.items.map((it, i) => {
+      const inp = (k, lab, x) => el("input", { value: it[k], "aria-label": lab + " for line " + (i + 1), ...x, oninput: e => { it[k] = e.target.value; keep(); } });
+      return el("div", { class: "edit" }, inp("qty", "Quantity", { inputmode: "numeric" }), inp("name", "Item name"), inp("price", "Line total", { inputmode: "decimal", placeholder: "0.00" }),
+        el("button", { type: "button", "aria-label": "Remove line " + (i + 1), onclick: () => { d.items.splice(i, 1); if (!d.items.length) d.items.push(blank()); drawRows(); keep(); } }, "×"));
+    }));
+  }
+  function make() {
+    const items = good(), sub = items.length, fail = t => result.replaceChildren(el("p", { class: "bad", role: "alert" }, t));
+    const h = d.venmo.trim().replace(/^@/, "");
+    if (!d.title.trim()) return fail("Add the name of the place first.");
+    if (!d.payer.trim()) return fail("Add who paid.");
+    if (!/^[\w-]{1,40}$/.test(h)) return fail("Add your Venmo username.");
+    if (!sub) return fail("Add at least one item with a price.");
+    const id = "c" + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join("");
+    link = location.href.split("#")[0] + "#t=" + encode({ i: id, t: d.title.trim(), d: d.date.trim(), p: d.payer.trim(), h,
+      n: [...new Set(d.names.split(/[,\n]/).map(s => s.trim()).filter(Boolean))],
+      l: items.map(i => [i.name.trim(), Math.max(1, parseInt(i.qty) || 1), cents(i.price)]), x: cents(d.tax), g: cents(d.tip), o: cents(d.other) });
+    store.set("hosted", [...store.get("hosted", []), id]);
+    result.replaceChildren(el("div", { class: "stack" }, el("label", {}, "Send this to the table", el("input", { readonly: true, value: link, onfocus: e => e.target.select() })),
+      el("div", { class: "actions", style: "margin:0" }, el("button", { class: "btn main", type: "button", onclick: e => copy(link, e.currentTarget) }, "Copy link"),
+        navigator.share ? el("button", { class: "btn", type: "button", onclick: () => navigator.share({ title: d.title, url: link }).catch(() => {}) }, "Share") : null,
+        el("button", { class: "btn", type: "button", onclick: () => { location.href = link; } }, "Open it")),
+      el("p", { class: "soft" }, CONFIG.api ? "Open it on this device to mark who has paid." : "Live claims are off, so friends won't see each other's picks. Their Venmo note will list what they had.")));
+    result.scrollIntoView({ block: "nearest" });
+  }
+  const paste = el("textarea", { placeholder: "2 Pork Belly 14.00\nSapporo 8.80\nTax 4.10\nTip 9.00" });
+  const note = el("p", { class: "soft", role: "status" });
+  function draw() {
+    body.replaceChildren(
+      el("section", { class: "stack" }, field("Where", "title", { placeholder: "Restaurant or bar" }),
+        el("div", { class: "two" }, field("Date", "date"), field("Who paid", "payer")), field("Venmo username", "venmo", { autocapitalize: "none", autocorrect: "off" }),
+        field("Who was there", "names", { placeholder: "Names, separated by commas" })),
+      el("section", {}, el("h2", {}, "Items"),
+        el("label", {}, "Paste the receipt text", paste),
+        el("div", { class: "actions", style: "margin-bottom:16px" }, el("button", { class: "btn", type: "button", onclick: () => {
+          const r = parseReceipt(paste.value);
+          if (!r.items.length) { note.textContent = "No lines ending in a price were found. Put one item per line, like: Sapporo 8.80"; return; }
+          d.items = [...good(), ...r.items]; receiptTotal = r.total;
+          for (const k of ["tax", "tip", "other"]) if (r[k]) d[k] = (r[k] / 100).toFixed(2);
+          paste.value = ""; note.textContent = r.items.length + " lines added. Check them against the receipt."; draw(); keep();
+        } }, "Read items")), note, rows,
+        el("button", { class: "btn", type: "button", onclick: () => { d.items.push(blank()); drawRows(); keep(); rows.lastChild.children[1].focus(); } }, "Add a line")),
+      el("section", { class: "stack" }, el("div", { class: "three" }, field("Tax", "tax", { inputmode: "decimal", placeholder: "0.00" }), field("Tip", "tip", { inputmode: "decimal", placeholder: "0.00" }), field("Fees / disc.", "other", { placeholder: "0.00" })),
+        el("p", { class: "soft" }, "These are split in proportion to what each person ordered. Enter a discount as a negative."), total),
+      el("section", { class: "stack" }, el("div", { class: "actions", style: "margin:0" }, el("button", { class: "btn main", type: "button", onclick: make }, "Make the link"),
+        el("button", { class: "btn", type: "button", onclick: () => { d = fresh(); receiptTotal = 0; note.textContent = ""; draw(); keep(); } }, "Start over")), result));
+    drawRows(); sums();
+  }
+  app.replaceChildren(el("header", { class: "head" }, el("h1", {}, "Guest Check"),
+    el("div", { class: "meta" }, el("span", {}, broken ? "That link is incomplete. Ask for it again, or start a new check here." : "Enter the check, send one link, everyone taps what they had."))), body);
+  draw();
+}
+
+function route() {
+  flush = null;
+  clearInterval(poll); clearTimeout(saveTimer); document.querySelector(".bar")?.remove();
+  const m = location.hash.match(/^#t=(.+)$/), cur = CONFIG.current;
+  if (location.hash === "#host" && cur && !store.get("hosted", []).includes(cur.i)) store.set("hosted", [...store.get("hosted", []), cur.i]);
+  const c = m ? decode(m[1]) : cur && location.hash !== "#new" ? decode(encode(cur)) : null;
+  c ? friendView(c) : hostView(!!m); scrollTo(0, 0);
+}
+addEventListener("hashchange", route); route();
+</script>
+</body>
+</html>
