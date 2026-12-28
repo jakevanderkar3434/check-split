@@ -7,7 +7,7 @@
 <meta name="description" content="Dec 26 tab">
 <meta property="og:title" content="Porco's">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://jakevanderkar3434.github.io/guest-check/porcos.png">
+<meta property="og:image" content="https://jakevanderkar3434.github.io/check-split/porcos.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Porco's, Dec 26 tab">
@@ -429,7 +429,7 @@ function parseReceipt(text) {
   return out;
 }
 function hostView(broken) {
-  document.body.className = ""; document.title = "Guest Check";
+  document.body.className = ""; document.title = "Check Split";
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const blank = () => ({ name: "", qty: "1", price: "" });
   const fresh = () => ({ title: "", date: today, payer: CONFIG.payer, venmo: CONFIG.venmo, names: "", heads: "", items: [blank()], tax: "", tip: "", other: "" });
@@ -493,7 +493,7 @@ function hostView(broken) {
         el("button", { class: "btn", type: "button", onclick: () => { d = fresh(); receiptTotal = 0; note.textContent = ""; draw(); keep(); } }, "Start over")), result));
     drawRows(); sums();
   }
-  app.replaceChildren(el("header", { class: "head" }, el("h1", {}, "Guest Check"),
+  app.replaceChildren(el("header", { class: "head" }, el("h1", {}, "Check Split"),
     el("div", { class: "meta" }, el("span", {}, broken ? "That link is incomplete. Ask for it again, or start a new check here." : "Put in the check, send the link."))), body);
   draw();
 }
