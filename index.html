@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Guest Check</title>
-<meta name="description" content="Pick what you had and pay Jake.">
+<meta name="description" content="Pick what you had, see what you owe.">
 <meta property="og:title" content="Guest Check">
-<meta property="og:description" content="Pick what you had and pay Jake.">
+<meta property="og:description" content="Pick what you had, see what you owe.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='2' fill='%23ffffff'/%3E%3Cpath d='M9 10h14M9 16h14M9 22h8' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -307,7 +307,7 @@ function friendView(check) {
       const people = names.filter(n => !isPayer(n)).map(n => all[key(n)] || { name: n, picks: {} })
         .filter(p => owes(p.picks) || check.names.some(n => key(n) === key(p.name)));
       const open = people.filter(p => owes(p.picks) > 0 && !paid.includes(key(p.name)));
-      if (people.length) tally = el("section", {}, el("h2", {}, "Who owes " + check.payer),
+      if (people.length) tally = el("section", {}, el("h2", {}, "Who owes what"),
         el("table", { class: "rows" }, people.map(p => {
           const amt = owes(p.picks), done = paid.includes(key(p.name));
           return el("tr", {}, el("td", { class: isHost && done ? "paid" : "" }, p.name),
@@ -322,7 +322,7 @@ function friendView(check) {
 
     app.replaceChildren(...[
       el("header", { class: "head" }, el("h1", {}, check.title),
-        el("div", { class: "meta" }, el("span", {}, check.payer + " paid " + money(check.total) + (check.date ? " on " + check.date : "")),
+        el("div", { class: "meta" }, el("span", {}, money(check.total) + (check.date ? " on " + check.date : "")),
           el("span", { class: "no num" }, "No. " + check.id.slice(-4).toUpperCase()))),
       el("section", {}, el("div", { class: "left" }, el("h2", { style: "margin:0" }, live ? "Unclaimed" : "Left after yours"), el("strong", { class: "cond num", id: "left" }, money(left))),
         el("div", { class: "track", "aria-hidden": "true" }, el("i", { style: "width:" + Math.max(0, Math.min(100, 100 - left / check.total * 100)) + "%" })),
@@ -346,7 +346,7 @@ function friendView(check) {
       saving ? "Saving" : dirty || !has ? "Save" : "Saved \u2713");
     document.querySelector(".bar")?.remove();
     document.body.append(el("div", { class: "bar" }, el("div", {},
-      el("div", { class: "due" }, el("span", { role: "status" }, !me ? "Add your name first" : !due ? "Nothing picked yet" : isPayer(me) ? "Your share" : "You owe " + check.payer,
+      el("div", { class: "due" }, el("span", { role: "status" }, !me ? "Add your name first" : !due ? "Nothing picked yet" : isPayer(me) ? "Your share" : "You owe",
         status ? el("span", { class: "soft" }, " · " + status) : ""), el("strong", { class: "cond num" }, money(due))),
       isPayer(me) ? el("div", { class: "me" }, el("p", { class: "soft" }, "You paid, nothing to send."), live && saveBtn) :
       el("div", { class: "pay" },
